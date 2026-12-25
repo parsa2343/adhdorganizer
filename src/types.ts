@@ -5,9 +5,10 @@ export type ThemeMode = 'dark' | 'light';
 export type NavTab = 'now' | 'chart' | 'schedule' | 'classes';
 
 export type TaskCategory =
-  | 'assignment'
+  | 'exam'
   | 'test'
   | 'quiz'
+  | 'assignment'
   | 'lab'
   | 'catchup'
   | 'work';
@@ -110,6 +111,12 @@ export const CATEGORY_META: Record<
   TaskCategory,
   { label: string; shortLabel: string; defaultMinutes: number; defaultEnergy: EnergyLevel }
 > = {
+  exam: {
+    label: 'Exams',
+    shortLabel: 'Exam',
+    defaultMinutes: 90,
+    defaultEnergy: 'high',
+  },
   assignment: {
     label: 'Assignments',
     shortLabel: 'Assignment',
@@ -149,17 +156,19 @@ export const CATEGORY_META: Record<
 };
 
 export const CLASS_CATEGORIES: TaskCategory[] = [
-  'assignment',
+  'exam',
   'test',
   'quiz',
+  'assignment',
   'lab',
   'catchup',
 ];
 
 export const ALL_CATEGORIES: TaskCategory[] = [
-  'assignment',
+  'exam',
   'test',
   'quiz',
+  'assignment',
   'lab',
   'catchup',
   'work',

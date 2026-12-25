@@ -1,5 +1,16 @@
 import { useMemo, useState } from 'react';
-import { CalendarPlus, Check, Compass, Plus, Trash2 } from 'lucide-react';
+import {
+  CalendarDays,
+  CalendarPlus,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  List,
+  Plus,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import {
   ALL_CATEGORIES,
   CATEGORY_META,
@@ -15,6 +26,8 @@ import {
   formatCalmRelativeDate,
   formatDuration,
   formatWeekdayShort,
+  parseIsoDate,
+  toIsoDate,
   todayIso,
 } from '../utils/dates';
 
@@ -27,6 +40,29 @@ interface ScheduleViewProps {
   onMoveToTomorrow: (itemId: string) => void;
   onDeleteItem: (itemId: string) => void;
   onFocusItem: (itemId: string) => void;
+  onSmartPlanAll: () => string;
+}
+
+type ScheduleMode = 'list' | 'calendar';
+
+const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+function buildCalendarMonthGrid(year: number, monthIndex: number): { iso: string; inMonth: boolean }[] {
+  const firstOfMonth = new Date(year, monthIndex, 1, 12, 0, 0);
+  const startDow = firstOfMonth.getDay(); // 0=Sun..6=Sat
+  const offsetToMonday = startDow === 0 ? -6 : 1 - startDow;
+  const gridStart = new Date(year, monthIndex, 1 + offsetToMonday, 12, 0, 0);
+
+  const cells: { iso: string; inMonth: boolean }[] = [];
+  for (let i = 0; i < 42; i += 1) {
+    const dt = new Date(gridStart);
+    dt.setDate(gridStart.getDate() + i);
+    cells.push({
+      iso: toIsoDate(dt),
+      inMonth: dt.getMonth() === monthIndex,
+    });
+  }
+  return cells;
 }
 
 export function ScheduleView({
@@ -38,10 +74,21 @@ export function ScheduleView({
   onMoveToTomorrow,
   onDeleteItem,
   onFocusItem,
+  onSmartPlanAll,
 }: ScheduleViewProps) {
   const today = todayIso();
+  const todayDate = parseIsoDate(today);
+
+  const [viewMode, setViewMode] = useState<ScheduleMode>('list');
   const [energyFilter, setEnergyFilter] = useState<EnergyLevel | 'all'>('all');
   const [scopeFilter, setScopeFilter] = useState<'all' | 'school' | 'work'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<TaskCategory | 'all'>('all');
+  const [planFeedback, setPlanFeedback] = useState<string | null>(null);
+
+  // Calendar state
+  const [calYear, setCalYear] = useState(todayDate.getFullYear());
+  const [calMonth, setCalMonth] = useState(todayDate.getMonth());
+  const [selectedDay, setSelectedDay] = useState(today);
 
   // Quick add form
   const [title, setTitle] = useState('');
@@ -68,6 +115,7 @@ export function ScheduleView({
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
       if (energyFilter !== 'all' && item.energy !== energyFilter) return false;
+      if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
       if (scopeFilter === 'work' && item.classId !== null && item.category !== 'work') {
         return false;
       }
@@ -76,7 +124,19 @@ export function ScheduleView({
       }
       return true;
     });
-  }, [items, energyFilter, scopeFilter]);
+  }, [items, energyFilter, scopeFilter, categoryFilter]);
+
+  const itemsByDate = useMemo(() => {
+    const map = new Map<string, StudyItem[]>();
+    for (const item of filteredItems) {
+      const dateKey = item.category === 'exam' ? item.dueDate : item.scheduledDate || item.dueDate;
+      if (!dateKey) continue;
+      const list = map.get(dateKey) || [];
+      list.push(item);
+      map.set(dateKey, list);
+    }
+    return map;
+  }, [filteredItems]);
 
   const todayMinutes = useMemo(() => {
     return items
@@ -93,15 +153,49 @@ export function ScheduleView({
     const byDate = upcomingDays.map((dayIso) => ({
       date: dayIso,
       items: filteredItems
-        .filter((i) => (i.scheduledDate || i.dueDate) === dayIso)
+        .filter((i) => (i.category === 'exam' ? i.dueDate : i.scheduledDate || i.dueDate) === dayIso)
         .sort((a, b) => (a.scheduledTime || '23:59').localeCompare(b.scheduledTime || '23:59')),
     }));
     const later = filteredItems
-      .filter((i) => (i.scheduledDate || i.dueDate) > upcomingDays[upcomingDays.length - 1])
-      .sort((a, b) => (a.scheduledDate || a.dueDate).localeCompare(b.scheduledDate || b.dueDate))
-      .slice(0, 8);
+      .filter(
+        (i) =>
+          (i.category === 'exam' ? i.dueDate : i.scheduledDate || i.dueDate) >
+          upcomingDays[upcomingDays.length - 1]
+      )
+      .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''))
+      .slice(0, 10);
     return { earlier, byDate, later };
   }, [filteredItems, upcomingDays, today]);
+
+  const calendarCells = useMemo(
+    () => buildCalendarMonthGrid(calYear, calMonth),
+    [calYear, calMonth]
+  );
+
+  const monthHeading = new Date(calYear, calMonth, 1, 12, 0, 0).toLocaleDateString(undefined, {
+    month: 'long',
+    year: 'numeric',
+  });
+
+  const selectedDayItems = itemsByDate.get(selectedDay) || [];
+
+  const handlePrevMonth = () => {
+    if (calMonth === 0) {
+      setCalYear((y) => y - 1);
+      setCalMonth(11);
+    } else {
+      setCalMonth((m) => m - 1);
+    }
+  };
+
+  const handleNextMonth = () => {
+    if (calMonth === 11) {
+      setCalYear((y) => y + 1);
+      setCalMonth(0);
+    } else {
+      setCalMonth((m) => m + 1);
+    }
+  };
 
   const handleQuickAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -127,8 +221,12 @@ export function ScheduleView({
   const renderTaskRow = (item: StudyItem) => {
     const cls = item.classId ? classMap.get(item.classId) : null;
     const color = cls ? cls.color : WORK_COLOR;
+    const isExam = item.category === 'exam';
     return (
-      <div key={item.id} className={`task-row ${item.completed ? 'done' : ''}`}>
+      <div
+        key={item.id}
+        className={`task-row ${item.completed ? 'done' : ''} ${isExam ? 'is-exam' : ''}`}
+      >
         <div className="task-row-main">
           <button
             type="button"
@@ -146,7 +244,9 @@ export function ScheduleView({
                 <span className="color-dot" style={{ backgroundColor: color }} aria-hidden="true" />
                 {cls ? cls.code : 'Work'}
               </span>
-              <span>{CATEGORY_META[item.category].shortLabel}</span>
+              <span className={isExam ? 'pill exam-pill' : ''}>
+                {CATEGORY_META[item.category].shortLabel}
+              </span>
               {item.scheduledTime && <span className="mono">{item.scheduledTime}</span>}
               <span className="tabular">{formatDuration(item.durationMinutes)}</span>
               <span>{item.energy} energy</span>
@@ -165,16 +265,18 @@ export function ScheduleView({
                 <Compass size={13} />
                 Focus
               </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                style={{ padding: 6 }}
-                onClick={() => onMoveToTomorrow(item.id)}
-                title="Move to tomorrow"
-                aria-label={`Move ${item.title} to tomorrow`}
-              >
-                <CalendarPlus size={14} />
-              </button>
+              {!isExam && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ padding: 6 }}
+                  onClick={() => onMoveToTomorrow(item.id)}
+                  title="Move to tomorrow"
+                  aria-label={`Move ${item.title} to tomorrow`}
+                >
+                  <CalendarPlus size={14} />
+                </button>
+              )}
             </>
           )}
           <button
@@ -197,14 +299,55 @@ export function ScheduleView({
         <div>
           <h1 className="page-title">Schedule</h1>
           <p className="page-subtitle">
-            Keep school study blocks, after-class catchups, and work shifts in one realistic week.
+            Switch between a calm day list and a monthly calendar with exam dates highlighted.
           </p>
         </div>
-        <span className="pill tabular">
-          Today planned: {formatDuration(todayMinutes)} /{' '}
-          {formatDuration(semester.dailyCapacityMinutes)}
-        </span>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+          <div className="nav-tabs" role="group" aria-label="Schedule view mode">
+            <button
+              type="button"
+              id="btn-schedule-list"
+              className={`nav-tab ${viewMode === 'list' ? 'active' : ''}`}
+              onClick={() => setViewMode('list')}
+            >
+              <List size={14} />
+              List
+            </button>
+            <button
+              type="button"
+              id="btn-schedule-calendar"
+              className={`nav-tab ${viewMode === 'calendar' ? 'active' : ''}`}
+              onClick={() => setViewMode('calendar')}
+            >
+              <CalendarDays size={14} />
+              Calendar
+            </button>
+          </div>
+          <button
+            type="button"
+            id="btn-smart-plan-schedule"
+            className="btn btn-soft btn-sm"
+            onClick={() => setPlanFeedback(onSmartPlanAll())}
+            title="Automatically spread spaced study blocks onto lighter days before each exam"
+          >
+            <Sparkles size={14} />
+            Plan Around Exams & Load
+          </button>
+        </div>
       </div>
+
+      {planFeedback && (
+        <div className="gentle-banner">
+          <span>{planFeedback}</span>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setPlanFeedback(null)}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {overCapacity && (
         <div className="gentle-banner warm">
@@ -215,8 +358,34 @@ export function ScheduleView({
         </div>
       )}
 
-      {/* Filters */}
+      {/* Filters (including separate Exams category filter) */}
       <div className="chart-controls">
+        <div className="filter-row" role="group" aria-label="Filter by category">
+          <button
+            type="button"
+            className={`filter-chip ${categoryFilter === 'all' ? 'active' : ''}`}
+            onClick={() => setCategoryFilter('all')}
+          >
+            All Categories
+          </button>
+          {ALL_CATEGORIES.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              id={`sched-filter-cat-${cat}`}
+              className={`filter-chip ${categoryFilter === cat ? 'active' : ''}`}
+              style={
+                cat === 'exam' && categoryFilter !== 'exam'
+                  ? { borderColor: 'color-mix(in srgb, var(--exam) 45%, transparent)', color: 'var(--exam)' }
+                  : undefined
+              }
+              onClick={() => setCategoryFilter(cat)}
+            >
+              {CATEGORY_META[cat].label}
+            </button>
+          ))}
+        </div>
+
         <div className="filter-row">
           {(
             [
@@ -254,82 +423,216 @@ export function ScheduleView({
               {label}
             </button>
           ))}
+
+          <span className="pill tabular" style={{ marginLeft: 'auto' }}>
+            Today: {formatDuration(todayMinutes)} / {formatDuration(semester.dailyCapacityMinutes)}
+          </span>
         </div>
       </div>
 
       <div className="schedule-layout">
-        {/* Left: 7-Day Timeline */}
+        {/* Left: List View OR Monthly Calendar View */}
         <div>
-          {groupedByDay.earlier.length > 0 && (
-            <div className="day-group">
-              <div className="day-group-header">
-                <h2 className="day-group-title">Carried over from earlier</h2>
-                <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                  No stress — focus or move to tomorrow
-                </span>
-              </div>
-              <div className="task-list">{groupedByDay.earlier.map(renderTaskRow)}</div>
-            </div>
-          )}
-
-          {groupedByDay.byDate.map((group) => {
-            const totalMin = group.items
-              .filter((i) => !i.completed)
-              .reduce((s, i) => s + i.durationMinutes, 0);
-            return (
-              <div key={group.date} className="day-group">
-                <div className="day-group-header">
-                  <h2 className="day-group-title">
-                    {group.date === today
-                      ? `Today · ${formatWeekdayShort(group.date)}`
-                      : formatWeekdayShort(group.date)}
-                  </h2>
-                  {totalMin > 0 && (
-                    <span className="tabular" style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                      {formatDuration(totalMin)}
-                    </span>
-                  )}
-                </div>
-                {group.items.length === 0 ? (
-                  <p style={{ fontSize: 13.5, color: 'var(--text-muted)', padding: '4px 2px' }}>
-                    Nothing scheduled — open breathing room.
-                  </p>
-                ) : (
-                  <div className="task-list">{group.items.map(renderTaskRow)}</div>
-                )}
-              </div>
-            );
-          })}
-
-          {groupedByDay.later.length > 0 && (
-            <div className="day-group">
-              <div className="day-group-header">
-                <h2 className="day-group-title">Coming up later</h2>
-                <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                  Next {groupedByDay.later.length} items
-                </span>
-              </div>
-              <div className="task-list">
-                {groupedByDay.later.map((item) => (
-                  <div key={item.id} className="task-row">
-                    <div className="task-row-info">
-                      <span className="task-row-title">{item.title}</span>
-                      <span className="task-row-meta tabular">
-                        {formatCalmRelativeDate(item.dueDate, today)} ·{' '}
-                        {formatDuration(item.durationMinutes)}
-                      </span>
-                    </div>
+          {viewMode === 'calendar' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+              <div className="calendar-shell">
+                <div className="calendar-header">
+                  <h2 style={{ fontSize: 18 }}>{monthHeading}</h2>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <button
                       type="button"
-                      className="btn btn-soft btn-sm"
-                      onClick={() => onFocusItem(item.id)}
+                      className="btn btn-icon btn-sm"
+                      onClick={handlePrevMonth}
+                      aria-label="Previous month"
                     >
-                      Focus
+                      <ChevronLeft size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        setCalYear(todayDate.getFullYear());
+                        setCalMonth(todayDate.getMonth());
+                        setSelectedDay(today);
+                        setScheduledDate(today);
+                      }}
+                    >
+                      Today
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-icon btn-sm"
+                      onClick={handleNextMonth}
+                      aria-label="Next month"
+                    >
+                      <ChevronRight size={15} />
                     </button>
                   </div>
-                ))}
+                </div>
+
+                <div className="calendar-weekdays" aria-hidden="true">
+                  {WEEKDAY_LABELS.map((wd) => (
+                    <span key={wd}>{wd}</span>
+                  ))}
+                </div>
+
+                <div className="calendar-grid" role="grid" aria-label={monthHeading}>
+                  {calendarCells.map((cell) => {
+                    const dayItems = itemsByDate.get(cell.iso) || [];
+                    const hasExam = dayItems.some((i) => i.category === 'exam');
+                    const dayNum = Number(cell.iso.slice(8, 10));
+                    const isSelected = cell.iso === selectedDay;
+                    const isToday = cell.iso === today;
+
+                    return (
+                      <button
+                        key={cell.iso}
+                        type="button"
+                        className={`calendar-day ${cell.inMonth ? '' : 'outside'} ${
+                          isToday ? 'is-today' : ''
+                        } ${isSelected ? 'selected' : ''} ${hasExam ? 'has-exam' : ''}`}
+                        onClick={() => {
+                          setSelectedDay(cell.iso);
+                          setScheduledDate(cell.iso);
+                        }}
+                      >
+                        <div className="calendar-day-top">
+                          <span className="tabular">{dayNum}</span>
+                          {hasExam && <span className="calendar-exam-dot">Exam</span>}
+                        </div>
+
+                        {dayItems.slice(0, 3).map((item) => {
+                          const cls = item.classId ? classMap.get(item.classId) : null;
+                          const color = cls ? cls.color : WORK_COLOR;
+                          return (
+                            <span
+                              key={item.id}
+                              className={`calendar-event-chip ${
+                                item.category === 'exam' ? 'exam' : ''
+                              }`}
+                              title={item.title}
+                            >
+                              <span
+                                className="color-dot"
+                                style={{ backgroundColor: color, width: 7, height: 7 }}
+                              />
+                              <span>{item.title}</span>
+                            </span>
+                          );
+                        })}
+
+                        {dayItems.length > 3 && (
+                          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                            +{dayItems.length - 3} more
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Selected Day Detail */}
+              <div className="day-group">
+                <div className="day-group-header">
+                  <h2 className="day-group-title">
+                    {selectedDay === today
+                      ? `Today · ${formatWeekdayShort(selectedDay)}`
+                      : formatWeekdayShort(selectedDay)}
+                  </h2>
+                  <span className="tabular" style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                    {selectedDayItems.length} item{selectedDayItems.length === 1 ? '' : 's'}
+                  </span>
+                </div>
+                {selectedDayItems.length === 0 ? (
+                  <p style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>
+                    Nothing scheduled on this day. Use the form on the right to add a block here.
+                  </p>
+                ) : (
+                  <div className="task-list">{selectedDayItems.map(renderTaskRow)}</div>
+                )}
               </div>
             </div>
+          ) : (
+            <>
+              {groupedByDay.earlier.length > 0 && (
+                <div className="day-group">
+                  <div className="day-group-header">
+                    <h2 className="day-group-title">Carried over from earlier</h2>
+                    <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                      No stress — focus or move to tomorrow
+                    </span>
+                  </div>
+                  <div className="task-list">{groupedByDay.earlier.map(renderTaskRow)}</div>
+                </div>
+              )}
+
+              {groupedByDay.byDate.map((group) => {
+                const totalMin = group.items
+                  .filter((i) => !i.completed)
+                  .reduce((s, i) => s + i.durationMinutes, 0);
+                return (
+                  <div key={group.date} className="day-group">
+                    <div className="day-group-header">
+                      <h2 className="day-group-title">
+                        {group.date === today
+                          ? `Today · ${formatWeekdayShort(group.date)}`
+                          : formatWeekdayShort(group.date)}
+                      </h2>
+                      {totalMin > 0 && (
+                        <span className="tabular" style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                          {formatDuration(totalMin)}
+                        </span>
+                      )}
+                    </div>
+                    {group.items.length === 0 ? (
+                      <p style={{ fontSize: 13.5, color: 'var(--text-muted)', padding: '4px 2px' }}>
+                        Nothing scheduled — open breathing room.
+                      </p>
+                    ) : (
+                      <div className="task-list">{group.items.map(renderTaskRow)}</div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {groupedByDay.later.length > 0 && (
+                <div className="day-group">
+                  <div className="day-group-header">
+                    <h2 className="day-group-title">Coming up later</h2>
+                    <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                      Next {groupedByDay.later.length} items
+                    </span>
+                  </div>
+                  <div className="task-list">
+                    {groupedByDay.later.map((item) => (
+                      <div
+                        key={item.id}
+                        className={`task-row ${item.category === 'exam' ? 'is-exam' : ''}`}
+                      >
+                        <div className="task-row-info">
+                          <span className="task-row-title">{item.title}</span>
+                          <span className="task-row-meta tabular">
+                            {item.category === 'exam' && (
+                              <span className="pill exam-pill">Exam</span>
+                            )}
+                            {formatCalmRelativeDate(item.dueDate, today)} ·{' '}
+                            {formatDuration(item.durationMinutes)}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-soft btn-sm"
+                          onClick={() => onFocusItem(item.id)}
+                        >
+                          Focus
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </div>
 
@@ -348,7 +651,7 @@ export function ScheduleView({
               <input
                 id="sched-title"
                 className="input"
-                placeholder="e.g. Work shift, Lab prep, Catchup..."
+                placeholder="e.g. Work shift, Final Exam, Catchup..."
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 required

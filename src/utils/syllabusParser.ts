@@ -77,7 +77,11 @@ function parseDateFromLine(line: string, semesterStartIso: string, weekHint?: nu
     const day = Number(monthMatch[2]);
     const year = monthMatch[3] ? Number(monthMatch[3]) : baseYear;
     if (monthIndex !== undefined && day >= 1 && day <= 31) {
-      return toIsoDate(new Date(year, monthIndex, day, 12, 0, 0));
+      let candidate = toIsoDate(new Date(year, monthIndex, day, 12, 0, 0));
+      if (!monthMatch[3] && candidate < addDays(semesterStartIso, -30)) {
+        candidate = toIsoDate(new Date(year + 1, monthIndex, day, 12, 0, 0));
+      }
+      return candidate;
     }
   }
 
@@ -88,7 +92,11 @@ function parseDateFromLine(line: string, semesterStartIso: string, weekHint?: nu
     const d = Number(slashMatch[2]);
     const y = slashMatch[3] ? Number(slashMatch[3]) : baseYear;
     if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-      return toIsoDate(new Date(y, m - 1, d, 12, 0, 0));
+      let candidate = toIsoDate(new Date(y, m - 1, d, 12, 0, 0));
+      if (!slashMatch[3] && candidate < addDays(semesterStartIso, -30)) {
+        candidate = toIsoDate(new Date(y + 1, m - 1, d, 12, 0, 0));
+      }
+      return candidate;
     }
   }
 
@@ -102,7 +110,8 @@ function parseDateFromLine(line: string, semesterStartIso: string, weekHint?: nu
 
 function detectCategory(line: string): TaskCategory | null {
   const lower = line.toLowerCase();
-  if (/\b(midterm|final\s+exam|exam|test)\b/.test(lower)) return 'test';
+  if (/\b(midterm|final\s+exam|final|exam)\b/.test(lower)) return 'exam';
+  if (/\b(test)\b/.test(lower)) return 'test';
   if (/\b(quiz|quizzes)\b/.test(lower)) return 'quiz';
   if (/\b(lab|laboratory|practicum)\b/.test(lower)) return 'lab';
   if (/\b(assignment|homework|hw|essay|paper|project|report|problem\s+set|pset)\b/.test(lower)) {
@@ -244,8 +253,8 @@ export function parseCourseOutlineText(
           dueDate,
           weightPercent,
           durationMinutes:
-            category === 'test' ? 60 : category === 'quiz' ? 30 : 45,
-          energy: category === 'test' ? 'high' : 'medium',
+            category === 'exam' ? 90 : category === 'test' ? 60 : category === 'quiz' ? 30 : 45,
+          energy: category === 'exam' || category === 'test' ? 'high' : 'medium',
           outlineSource: line,
           include: true,
         });

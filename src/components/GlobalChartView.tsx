@@ -74,7 +74,18 @@ export function GlobalChartView({
 
       const openLoad = weekItems
         .filter((i) => !i.completed)
-        .reduce((acc, i) => acc + (i.category === 'test' ? 3 : i.category === 'assignment' ? 2 : 1), 0);
+        .reduce(
+          (acc, i) =>
+            acc +
+            (i.category === 'exam'
+              ? 4
+              : i.category === 'test'
+                ? 3
+                : i.category === 'assignment'
+                  ? 2
+                  : 1),
+          0
+        );
 
       arr.push({
         week: w,
@@ -282,13 +293,18 @@ export function GlobalChartView({
                     {wk.items.map((item) => {
                       const cls = item.classId ? classMap.get(item.classId) : null;
                       const color = cls ? cls.color : WORK_COLOR;
+                      const isExam = item.category === 'exam';
                       return (
                         <div
                           key={item.id}
                           className={`chart-item ${item.completed ? 'done' : ''}`}
                           style={{
-                            backgroundColor: hexToRgba(color, 0.08),
-                            borderColor: hexToRgba(color, 0.28),
+                            backgroundColor: isExam
+                              ? 'var(--exam-soft)'
+                              : hexToRgba(color, 0.08),
+                            borderColor: isExam
+                              ? 'var(--exam)'
+                              : hexToRgba(color, 0.28),
                           }}
                         >
                           <div className="chart-item-top">

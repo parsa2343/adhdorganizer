@@ -5,11 +5,14 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Coffee,
   Pause,
   Play,
   Plus,
   RotateCcw,
+  SkipForward,
   Sparkles,
+  Timer,
   Trash2,
   Volume2,
   VolumeX,
@@ -47,7 +50,24 @@ interface RightNowViewProps {
   onDisableGentleMode: () => void;
 }
 
-const TIMER_PRESETS = [
+type TimerMode = 'pomodoro' | 'single';
+type PomodoroPhase = 'focus' | 'short-break' | 'long-break';
+
+interface PomodoroPreset {
+  id: string;
+  label: string;
+  focusMin: number;
+  shortBreakMin: number;
+  longBreakMin: number;
+}
+
+const POMODORO_PRESETS: PomodoroPreset[] = [
+  { id: 'gentle', label: '15 / 3 Gentle', focusMin: 15, shortBreakMin: 3, longBreakMin: 10 },
+  { id: 'classic', label: '25 / 5 Classic', focusMin: 25, shortBreakMin: 5, longBreakMin: 15 },
+  { id: 'deep', label: '45 / 10 Deep', focusMin: 45, shortBreakMin: 10, longBreakMin: 20 },
+];
+
+const SINGLE_PRESETS = [
   { label: '5m Just start', minutes: 5 },
   { label: '15m', minutes: 15 },
   { label: '25m', minutes: 25 },
@@ -116,7 +136,6 @@ export function RightNowView({
   const currentItem = useMemo(() => {
     if (openItems.length === 0) return null;
     if (gentleMode) {
-      // In Gentle Mode, surface the shortest low-energy win first
       const lowEnergy = openItems.filter((i) => i.energy === 'low');
       if (lowEnergy.length > 0) {
         return [...lowEnergy].sort((a, b) => a.durationMinutes - b.durationMinutes)[0];
@@ -130,12 +149,17 @@ export function RightNowView({
     return openItems[0];
   }, [openItems, activeFocusItemId, gentleMode]);
 
-  // Focus timer state
-  const [presetMinutes, setPresetMinutes] = useState(15);
-  const [secondsLeft, setSecondsLeft] = useState(15 * 60);
+  // Pomodoro & Single Block Timer State
+  const [timerMode, setTimerMode] = useState<TimerMode>('pomodoro');
+  const [pomoPreset, setPomoPreset] = useState<PomodoroPreset>(POMODORO_PRESETS[1]); // 25/5 default
+  const [pomoPhase, setPomoPhase] = useState<PomodoroPhase>('focus');
+  const [pomoCompletedCount, setPomoCompletedCount] = useState(0);
+
+  const [singleMinutes, setSingleMinutes] = useState(5);
+  const [secondsLeft, setSecondsLeft] = useState(25 * 60);
   const [isRunning, setIsRunning] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [timerDoneMessage, setTimerDoneMessage] = useState(false);
+  const [timerNote, setTimerNote] = useState<string | null>(null);
 
   const [stepInput, setStepInput] = useState('');
   const [dumpOpen, setDumpOpen] = useState(false);
@@ -147,6 +171,34 @@ export function RightNowView({
     soundRef.current = soundEnabled;
   }, [soundEnabled]);
 
+  const phaseDurationSeconds = useMemo(() => {
+    if (timerMode === 'single') return singleMinutes * 60;
+    if (pomoPhase === 'focus') return pomoPreset.focusMin * 60;
+    if (pomoPhase === 'short-break') return pomoPreset.shortBreakMin * 60;
+    return pomoPreset.longBreakMin * 60;
+  }, [timerMode, singleMinutes, pomoPhase, pomoPreset]);
+
+  const advancePomodoroPhase = (autoStop = true) => {
+    if (autoStop) setIsRunning(false);
+    if (pomoPhase === 'focus') {
+      const nextCount = pomoCompletedCount + 1;
+      setPomoCompletedCount(nextCount);
+      const isLong = nextCount % 4 === 0;
+      const nextPhase: PomodoroPhase = isLong ? 'long-break' : 'short-break';
+      setPomoPhase(nextPhase);
+      setSecondsLeft((isLong ? pomoPreset.longBreakMin : pomoPreset.shortBreakMin) * 60);
+      setTimerNote(
+        isLong
+          ? '4 focus rounds done! Take a calm long break before starting again.'
+          : 'Focus round complete. Stand up, sip water, and enjoy a short break.'
+      );
+    } else {
+      setPomoPhase('focus');
+      setSecondsLeft(pomoPreset.focusMin * 60);
+      setTimerNote('Break finished. Ready for your next calm focus round whenever you are.');
+    }
+  };
+
   useEffect(() => {
     if (!isRunning) return;
     const interval = window.setInterval(() => {
@@ -154,35 +206,82 @@ export function RightNowView({
         if (prev <= 1) {
           window.clearInterval(interval);
           setIsRunning(false);
-          setTimerDoneMessage(true);
           if (soundRef.current) playSoftChime();
+          if (timerMode === 'pomodoro') {
+            setPomoPhase((currentPhase) => {
+              if (currentPhase === 'focus') {
+                setPomoCompletedCount((c) => {
+                  const next = c + 1;
+                  const isLong = next % 4 === 0;
+                  setSecondsLeft(
+                    (isLong ? pomoPreset.longBreakMin : pomoPreset.shortBreakMin) * 60
+                  );
+                  setTimerNote(
+                    isLong
+                      ? '4 focus rounds done! Take a calm long break.'
+                      : 'Focus round complete. Enjoy a short break.'
+                  );
+                  return next;
+                });
+                return (pomoCompletedCount + 1) % 4 === 0 ? 'long-break' : 'short-break';
+              }
+              setSecondsLeft(pomoPreset.focusMin * 60);
+              setTimerNote('Break finished. Ready for your next focus round.');
+              return 'focus';
+            });
+            return 0;
+          }
+          setTimerNote(
+            'Nice work showing up. Take a breath, stop here, or start another short block.'
+          );
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [isRunning]);
+  }, [isRunning, timerMode, pomoPreset, pomoCompletedCount]);
 
-  const handleSelectPreset = (minutes: number) => {
+  const handleSwitchMode = (mode: TimerMode) => {
     setIsRunning(false);
-    setTimerDoneMessage(false);
-    setPresetMinutes(minutes);
+    setTimerNote(null);
+    setTimerMode(mode);
+    if (mode === 'pomodoro') {
+      setPomoPhase('focus');
+      setSecondsLeft(pomoPreset.focusMin * 60);
+    } else {
+      setSecondsLeft(singleMinutes * 60);
+    }
+  };
+
+  const handleSelectPomoPreset = (preset: PomodoroPreset) => {
+    setIsRunning(false);
+    setTimerNote(null);
+    setPomoPreset(preset);
+    setPomoPhase('focus');
+    setSecondsLeft(preset.focusMin * 60);
+  };
+
+  const handleSelectSinglePreset = (minutes: number) => {
+    setIsRunning(false);
+    setTimerNote(null);
+    setSingleMinutes(minutes);
     setSecondsLeft(minutes * 60);
   };
 
   const handleResetTimer = () => {
     setIsRunning(false);
-    setTimerDoneMessage(false);
-    setSecondsLeft(presetMinutes * 60);
+    setTimerNote(null);
+    setSecondsLeft(phaseDurationSeconds);
   };
 
   const formattedTime = `${String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:${String(
     secondsLeft % 60
   ).padStart(2, '0')}`;
-  const totalSeconds = presetMinutes * 60;
   const progressPct =
-    totalSeconds > 0 ? Math.min(100, ((totalSeconds - secondsLeft) / totalSeconds) * 100) : 0;
+    phaseDurationSeconds > 0
+      ? Math.min(100, ((phaseDurationSeconds - secondsLeft) / phaseDurationSeconds) * 100)
+      : 0;
 
   const activeClass = currentItem?.classId ? classMap.get(currentItem.classId) : null;
   const accentColor = activeClass ? activeClass.color : WORK_COLOR;
@@ -190,6 +289,8 @@ export function RightNowView({
   const completedTodayCount = items.filter(
     (i) => i.completed && (i.scheduledDate === today || i.dueDate === today)
   ).length;
+
+  const currentRoundInCycle = (pomoCompletedCount % 4) + 1;
 
   return (
     <section aria-label="Right Now Focus">
@@ -248,7 +349,11 @@ export function RightNowView({
               />
               {activeClass ? `${activeClass.code}` : 'Work'}
             </span>
-            <span className="pill">{CATEGORY_META[currentItem.category].shortLabel}</span>
+            <span
+              className={`pill ${currentItem.category === 'exam' ? 'exam-pill' : ''}`}
+            >
+              {CATEGORY_META[currentItem.category].shortLabel}
+            </span>
             <span className="pill tabular">
               {formatCalmRelativeDate(currentItem.dueDate, today)}
             </span>
@@ -267,70 +372,170 @@ export function RightNowView({
 
           <div>
             <h2 className="focus-title">{currentItem.title}</h2>
-            {currentItem.notes && <p className="focus-notes" style={{ marginTop: 8 }}>{currentItem.notes}</p>}
+            {currentItem.notes && (
+              <p className="focus-notes" style={{ marginTop: 8 }}>
+                {currentItem.notes}
+              </p>
+            )}
           </div>
 
-          {/* Gentle Visual Timer */}
-          <div className="timer-strip">
-            <div style={{ flex: '1 1 220px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                <span className="timer-readout mono" aria-live="polite">
-                  {formattedTime}
-                </span>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <button
-                    type="button"
-                    id="btn-timer-toggle"
-                    className="btn btn-primary btn-sm"
-                    onClick={() => {
-                      setTimerDoneMessage(false);
-                      setIsRunning((r) => !r);
+          {/* Pomodoro + Single Focus Timer */}
+          <div className="timer-strip" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+              }}
+            >
+              <div className="filter-row" role="group" aria-label="Timer mode">
+                <button
+                  type="button"
+                  id="btn-mode-pomodoro"
+                  className={`filter-chip ${timerMode === 'pomodoro' ? 'active' : ''}`}
+                  onClick={() => handleSwitchMode('pomodoro')}
+                >
+                  <Coffee size={13} />
+                  Pomodoro
+                </button>
+                <button
+                  type="button"
+                  id="btn-mode-single"
+                  className={`filter-chip ${timerMode === 'single' ? 'active' : ''}`}
+                  onClick={() => handleSwitchMode('single')}
+                >
+                  <Timer size={13} />
+                  Single Block
+                </button>
+              </div>
+
+              {timerMode === 'pomodoro' && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span
+                    className="pill tabular"
+                    style={{
+                      background:
+                        pomoPhase === 'focus' ? 'var(--accent-soft)' : 'var(--warm-soft)',
+                      color: pomoPhase === 'focus' ? 'var(--accent)' : 'var(--warm)',
                     }}
                   >
-                    {isRunning ? <Pause size={14} /> : <Play size={14} />}
-                    {isRunning ? 'Pause' : 'Start'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-icon btn-sm"
-                    onClick={handleResetTimer}
-                    title="Reset timer"
-                    aria-label="Reset timer"
-                  >
-                    <RotateCcw size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-icon btn-sm"
-                    onClick={() => setSoundEnabled((s) => !s)}
-                    title={soundEnabled ? 'Mute soft chime' : 'Enable soft chime'}
-                    aria-label={soundEnabled ? 'Mute soft chime' : 'Enable soft chime'}
-                  >
-                    {soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
-                  </button>
+                    {pomoPhase === 'focus'
+                      ? `Focus · Round ${currentRoundInCycle} of 4`
+                      : pomoPhase === 'short-break'
+                        ? 'Short Break'
+                        : 'Long Break'}
+                  </span>
+                  {pomoCompletedCount > 0 && (
+                    <span className="tabular" style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                      {pomoCompletedCount} done
+                    </span>
+                  )}
                 </div>
-              </div>
-              <div className="timer-progress-track" aria-hidden="true">
-                <div className="timer-progress-fill" style={{ width: `${progressPct}%` }} />
-              </div>
-              {timerDoneMessage && (
-                <p style={{ marginTop: 8, fontSize: 13, color: 'var(--accent)' }}>
-                  Nice work showing up. Take a breath, stop here, or start another short block.
-                </p>
               )}
             </div>
 
-            <div className="preset-group" role="group" aria-label="Timer length presets">
-              {TIMER_PRESETS.map((preset) => (
-                <button
-                  key={preset.minutes}
-                  type="button"
-                  className={`filter-chip ${presetMinutes === preset.minutes ? 'active' : ''}`}
-                  onClick={() => handleSelectPreset(preset.minutes)}
-                >
-                  {preset.label}
-                </button>
-              ))}
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 16,
+              }}
+            >
+              <div style={{ flex: '1 1 220px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <span className="timer-readout mono" aria-live="polite">
+                    {formattedTime}
+                  </span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      id="btn-timer-toggle"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => {
+                        setTimerNote(null);
+                        setIsRunning((r) => !r);
+                      }}
+                    >
+                      {isRunning ? <Pause size={14} /> : <Play size={14} />}
+                      {isRunning ? 'Pause' : 'Start'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-icon btn-sm"
+                      onClick={handleResetTimer}
+                      title="Reset current timer"
+                      aria-label="Reset current timer"
+                    >
+                      <RotateCcw size={14} />
+                    </button>
+                    {timerMode === 'pomodoro' && (
+                      <button
+                        type="button"
+                        className="btn btn-icon btn-sm"
+                        onClick={() => advancePomodoroPhase(true)}
+                        title="Skip to next Pomodoro phase"
+                        aria-label="Skip to next Pomodoro phase"
+                      >
+                        <SkipForward size={14} />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-icon btn-sm"
+                      onClick={() => setSoundEnabled((s) => !s)}
+                      title={soundEnabled ? 'Mute soft chime' : 'Enable soft chime'}
+                      aria-label={soundEnabled ? 'Mute soft chime' : 'Enable soft chime'}
+                    >
+                      {soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
+                    </button>
+                  </div>
+                </div>
+                <div className="timer-progress-track" aria-hidden="true">
+                  <div
+                    className="timer-progress-fill"
+                    style={{
+                      width: `${progressPct}%`,
+                      background:
+                        timerMode === 'pomodoro' && pomoPhase !== 'focus'
+                          ? 'var(--warm)'
+                          : 'var(--accent)',
+                    }}
+                  />
+                </div>
+                {timerNote && (
+                  <p style={{ marginTop: 8, fontSize: 13, color: 'var(--accent)' }}>
+                    {timerNote}
+                  </p>
+                )}
+              </div>
+
+              <div className="preset-group" role="group" aria-label="Timer presets">
+                {timerMode === 'pomodoro'
+                  ? POMODORO_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        className={`filter-chip ${pomoPreset.id === preset.id ? 'active' : ''}`}
+                        onClick={() => handleSelectPomoPreset(preset)}
+                      >
+                        {preset.label}
+                      </button>
+                    ))
+                  : SINGLE_PRESETS.map((preset) => (
+                      <button
+                        key={preset.minutes}
+                        type="button"
+                        className={`filter-chip ${singleMinutes === preset.minutes ? 'active' : ''}`}
+                        onClick={() => handleSelectSinglePreset(preset.minutes)}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+              </div>
             </div>
           </div>
 

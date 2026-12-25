@@ -2,30 +2,33 @@
 [data-theme='dark'] {
   color-scheme: dark;
 
-  /* Calm warm-charcoal surfaces (low glare, ADHD-friendly) */
-  --bg-canvas: #151716;
-  --bg-surface: #1c1f1d;
-  --bg-elevated: #232725;
-  --bg-hover: #2a2f2c;
-  --bg-subtle: rgba(236, 234, 228, 0.04);
+  /* Calm slate-charcoal surfaces (low glare, ADHD-friendly) */
+  --bg-canvas: #14171b;
+  --bg-surface: #1b1f25;
+  --bg-elevated: #232830;
+  --bg-hover: #2a313b;
+  --bg-subtle: rgba(232, 236, 242, 0.04);
 
-  /* Soft stone ink (high readability without harsh pure-white contrast) */
-  --text-primary: #eceae4;
-  --text-secondary: #a8ada7;
-  --text-muted: #7c827c;
+  /* Soft cool-stone ink (high readability without harsh pure-white glare) */
+  --text-primary: #e9edf2;
+  --text-secondary: #a6b0bc;
+  --text-muted: #798492;
 
   /* Hairline borders */
-  --border-subtle: rgba(236, 234, 228, 0.09);
-  --border-strong: rgba(236, 234, 228, 0.16);
+  --border-subtle: rgba(232, 236, 242, 0.09);
+  --border-strong: rgba(232, 236, 242, 0.16);
 
-  /* Grounded sage accent & calm semantic tones */
-  --accent: #78a695;
-  --accent-hover: #8bb6a6;
-  --accent-soft: rgba(120, 166, 149, 0.14);
-  --accent-ink: #111614;
+  /* Grounded calm blue accent & semantic tones */
+  --accent: #6e9ec9;
+  --accent-hover: #83afd6;
+  --accent-soft: rgba(110, 158, 201, 0.15);
+  --accent-ink: #0f151c;
 
-  --warm: #cfa463;
-  --warm-soft: rgba(207, 164, 99, 0.14);
+  --warm: #d4a65e;
+  --warm-soft: rgba(212, 166, 94, 0.15);
+
+  --exam: #d4965e;
+  --exam-soft: rgba(212, 150, 94, 0.18);
 
   --gentle-alert: #c8806d;
   --gentle-alert-soft: rgba(200, 128, 109, 0.14);
@@ -37,33 +40,36 @@
 [data-theme='light'] {
   color-scheme: light;
 
-  /* Warm paper surfaces (reduces glare & visual fatigue) */
-  --bg-canvas: #f5f3ee;
+  /* Soft cool-paper surfaces (reduces glare & visual fatigue) */
+  --bg-canvas: #f3f5f8;
   --bg-surface: #ffffff;
-  --bg-elevated: #eeeae1;
-  --bg-hover: #e7e2d7;
-  --bg-subtle: rgba(29, 32, 30, 0.035);
+  --bg-elevated: #e8edf3;
+  --bg-hover: #dfe6ef;
+  --bg-subtle: rgba(24, 32, 43, 0.035);
 
-  --text-primary: #1d201e;
-  --text-secondary: #535954;
-  --text-muted: #757c76;
+  --text-primary: #1a222c;
+  --text-secondary: #4f5c6b;
+  --text-muted: #6e7b8a;
 
-  --border-subtle: rgba(29, 32, 30, 0.09);
-  --border-strong: rgba(29, 32, 30, 0.18);
+  --border-subtle: rgba(24, 32, 43, 0.09);
+  --border-strong: rgba(24, 32, 43, 0.18);
 
-  --accent: #366856;
-  --accent-hover: #2d5848;
-  --accent-soft: rgba(54, 104, 86, 0.11);
+  --accent: #2f6491;
+  --accent-hover: #255278;
+  --accent-soft: rgba(47, 100, 145, 0.11);
   --accent-ink: #ffffff;
 
-  --warm: #a6762c;
-  --warm-soft: rgba(166, 118, 44, 0.12);
+  --warm: #a67428;
+  --warm-soft: rgba(166, 116, 40, 0.13);
+
+  --exam: #b36624;
+  --exam-soft: rgba(179, 102, 36, 0.14);
 
   --gentle-alert: #b05c47;
   --gentle-alert-soft: rgba(176, 92, 71, 0.12);
 
-  --shadow-soft: 0 8px 24px rgba(29, 32, 30, 0.06);
-  --shadow-drawer: 0 18px 44px rgba(29, 32, 30, 0.14);
+  --shadow-soft: 0 8px 24px rgba(24, 32, 43, 0.06);
+  --shadow-drawer: 0 18px 44px rgba(24, 32, 43, 0.14);
 }
 
 :root {

@@ -3,20 +3,19 @@ export interface ClassColorPreset {
   hex: string;
 }
 
-// Curated low-stimulation, muted tones that stay calm in both dark and light mode.
-// Deliberately avoids neon/saturated hues and harsh reds/purples.
+// Curated low-stimulation, muted tones centered around calm blues and warm neutrals.
 export const CALM_CLASS_COLORS: ClassColorPreset[] = [
-  { name: 'Sage', hex: '#78A695' },
-  { name: 'Slate Blue', hex: '#6F95B8' },
-  { name: 'Warm Ochre', hex: '#C99B58' },
+  { name: 'Slate Blue', hex: '#6E9EC9' },
+  { name: 'Steel Blue', hex: '#5A85B5' },
+  { name: 'Ocean Mist', hex: '#5C98AD' },
+  { name: 'Warm Ochre', hex: '#CFA25D' },
   { name: 'Terracotta', hex: '#C47D6A' },
-  { name: 'Soft Olive', hex: '#8FA368' },
-  { name: 'Calm Teal', hex: '#5D9CA0' },
-  { name: 'Dusty Clay', hex: '#B8838B' },
+  { name: 'Dusty Rose', hex: '#B5838D' },
   { name: 'Sandstone', hex: '#A89578' },
+  { name: 'Cool Slate', hex: '#8190A3' },
 ];
 
-export const WORK_COLOR = '#8E9893';
+export const WORK_COLOR = '#8592A1';
 
 export function hexToRgba(hex: string, alpha: number): string {
   const cleaned = hex.replace('#', '').trim();
@@ -28,7 +27,7 @@ export function hexToRgba(hex: string, alpha: number): string {
           .join('')
       : cleaned;
   if (!/^[0-9a-fA-F]{6}$/.test(full)) {
-    return `rgba(120, 166, 149, ${alpha})`;
+    return `rgba(110, 158, 201, ${alpha})`;
   }
   const r = parseInt(full.slice(0, 2), 16);
   const g = parseInt(full.slice(2, 4), 16);

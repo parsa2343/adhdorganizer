@@ -31,6 +31,7 @@ import {
   saveState,
   type PersistenceStatus,
 } from './utils/storage';
+import { generateWorkloadAwareStudyPlan } from './utils/studyPlanner';
 
 export function App() {
   const [state, setState] = useState<AppState>(() => loadStateSync(createSampleState()));
@@ -47,7 +48,7 @@ export function App() {
     document.documentElement.setAttribute('data-theme', state.theme);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', state.theme === 'dark' ? '#151716' : '#f5f3ee');
+      meta.setAttribute('content', state.theme === 'dark' ? '#14171b' : '#f3f5f8');
     }
   }, [state.theme]);
 
@@ -284,6 +285,32 @@ export function App() {
     setState(restored);
   };
 
+  const handleSmartPlanStudy = (targetClassId?: string | null): string => {
+    const result = generateWorkloadAwareStudyPlan({
+      classes: state.classes,
+      items: state.items,
+      semester: state.semester,
+      targetClassId: targetClassId ?? null,
+    });
+    if (result.newItems.length > 0) {
+      setState((prev) => ({
+        ...prev,
+        items: [...prev.items, ...result.newItems],
+        classes: prev.classes.map((c) => {
+          const addedSessions = result.newPlanSessionsByClass[c.id];
+          if (!addedSessions || addedSessions.length === 0) return c;
+          return {
+            ...c,
+            studyPlan: [...c.studyPlan, ...addedSessions].sort((a, b) =>
+              a.date.localeCompare(b.date)
+            ),
+          };
+        }),
+      }));
+    }
+    return result.summary;
+  };
+
   return (
     <div className="app-shell">
       <TopNav
@@ -399,6 +426,7 @@ export function App() {
             onMoveToTomorrow={handleMoveToTomorrow}
             onDeleteItem={handleDeleteItem}
             onFocusItem={handleFocusItem}
+            onSmartPlanAll={() => handleSmartPlanStudy(null)}
           />
         )}
 
@@ -418,6 +446,7 @@ export function App() {
               setImporterTargetClassId(classId);
               setImporterOpen(true);
             }}
+            onSmartPlanClass={(classId) => handleSmartPlanStudy(classId)}
           />
         )}
       </main>

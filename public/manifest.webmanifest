@@ -4,8 +4,8 @@
   "description": "ADHD- and anxiety-friendly study guide, semester planner, and focus organizer for school and work.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#151716",
-  "theme_color": "#151716",
+  "background_color": "#14171b",
+  "theme_color": "#14171b",
   "icons": [
     {
       "src": "./icon.svg",

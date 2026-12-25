@@ -36,6 +36,7 @@ interface ClassesViewProps {
   onDeleteItem: (itemId: string) => void;
   onFocusItem: (itemId: string) => void;
   onOpenImporter: (classId: string | null) => void;
+  onSmartPlanClass: (classId: string) => string;
 }
 
 type ClassSubTab = 'categories' | 'guide' | 'plan' | 'settings';
@@ -52,10 +53,12 @@ export function ClassesView({
   onDeleteItem,
   onFocusItem,
   onOpenImporter,
+  onSmartPlanClass,
 }: ClassesViewProps) {
   const [selectedId, setSelectedId] = useState<string>(classes[0]?.id || '');
   const [subTab, setSubTab] = useState<ClassSubTab>('categories');
   const [categoryFilter, setCategoryFilter] = useState<TaskCategory | 'all'>('all');
+  const [planBanner, setPlanBanner] = useState<string | null>(null);
 
   // New class quick form
   const [addingClass, setAddingClass] = useState(false);
@@ -206,13 +209,12 @@ export function ClassesView({
   const handleGeneratePlanFromOutline = () => {
     if (!activeClass) return;
     const existingTitles = new Set(activeClass.studyPlan.map((s) => s.title.toLowerCase()));
-    const newSessions: StudyPlanSession[] = [];
+    const catchupSessions: StudyPlanSession[] = [];
 
-    // 1. After-class catchup for each outline topic
     for (const topic of activeClass.studyGuide) {
       const title = `After-class catchup: ${topic.title}`;
       if (!existingTitles.has(title.toLowerCase())) {
-        newSessions.push({
+        catchupSessions.push({
           id: createId('sp'),
           week: topic.week,
           date: addDays(semesterStartIso, (topic.week - 1) * 7 + 2),
@@ -225,35 +227,23 @@ export function ClassesView({
       }
     }
 
-    // 2. Spaced prep session 2 days before each Test or Quiz in this class
-    const testsAndQuizzes = items.filter(
-      (i) =>
-        i.classId === activeClass.id &&
-        (i.category === 'test' || i.category === 'quiz') &&
-        !i.completed
-    );
-    for (const exam of testsAndQuizzes) {
-      const prepTitle = `Prep for ${exam.title} (using outline study guide)`;
-      if (!existingTitles.has(prepTitle.toLowerCase())) {
-        newSessions.push({
-          id: createId('sp'),
-          week: 1,
-          date: addDays(exam.dueDate, exam.category === 'test' ? -3 : -2),
-          title: prepTitle,
-          durationMinutes: exam.category === 'test' ? 45 : 25,
-          type: 'prep',
-          completed: false,
-        });
-      }
+    if (catchupSessions.length > 0) {
+      onUpdateClass({
+        ...activeClass,
+        studyPlan: [...activeClass.studyPlan, ...catchupSessions].sort((a, b) =>
+          a.date.localeCompare(b.date)
+        ),
+      });
     }
 
-    if (newSessions.length === 0) return;
-    onUpdateClass({
-      ...activeClass,
-      studyPlan: [...activeClass.studyPlan, ...newSessions].sort((a, b) =>
-        a.date.localeCompare(b.date)
-      ),
-    });
+    const summary = onSmartPlanClass(activeClass.id);
+    setPlanBanner(
+      catchupSessions.length > 0
+        ? `Added ${catchupSessions.length} after-class catchup session${
+            catchupSessions.length === 1 ? '' : 's'
+          }. ${summary}`
+        : summary
+    );
   };
 
   return (
@@ -902,8 +892,8 @@ export function ClassesView({
                     }}
                   >
                     <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', maxWidth: '56ch' }}>
-                      Short 15–20 minute After-Class Catchup sessions keep notes fresh so tests
-                      never feel like starting from zero.
+                      Plans spaced prep blocks around your exam dates, grade weights, and daily
+                      study + work load—plus short After-Class Catchup sessions.
                     </p>
                     <button
                       type="button"
@@ -911,9 +901,22 @@ export function ClassesView({
                       onClick={handleGeneratePlanFromOutline}
                     >
                       <Sparkles size={14} />
-                      Build Plan from Outline
+                      Plan Around Exams & Load
                     </button>
                   </div>
+
+                  {planBanner && (
+                    <div className="gentle-banner" style={{ marginBottom: 0 }}>
+                      <span>{planBanner}</span>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setPlanBanner(null)}
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  )}
 
                   <form
                     onSubmit={handleAddPlanSession}

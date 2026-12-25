@@ -124,7 +124,10 @@ export function OutlineImporterModal({
         category: a.category,
         title: a.title.trim(),
         dueDate: a.dueDate,
-        scheduledDate: addDays(a.dueDate, a.category === 'test' ? -3 : -1),
+        scheduledDate:
+          a.category === 'exam' || a.category === 'test' || a.category === 'quiz'
+            ? a.dueDate
+            : addDays(a.dueDate, -1),
         durationMinutes: a.durationMinutes,
         weightPercent: a.weightPercent,
         energy: a.energy,
