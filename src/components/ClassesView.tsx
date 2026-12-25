@@ -918,18 +918,7 @@ export function ClassesView({
                     </div>
                   )}
 
-                  <form
-                    onSubmit={handleAddPlanSession}
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: '1fr auto auto auto auto',
-                      gap: 8,
-                      padding: 14,
-                      borderRadius: 'var(--radius-md)',
-                      background: 'var(--bg-canvas)',
-                      border: '1px solid var(--border-subtle)',
-                    }}
-                  >
+                  <form onSubmit={handleAddPlanSession} className="plan-add-grid">
                     <input
                       className="input"
                       placeholder="Plan a catchup or study block..."
@@ -957,7 +946,6 @@ export function ClassesView({
                     <input
                       type="number"
                       className="input tabular"
-                      style={{ width: 78 }}
                       min={5}
                       max={180}
                       value={planMinutes}

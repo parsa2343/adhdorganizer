@@ -303,11 +303,11 @@ export function ScheduleView({
           </p>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-          <div className="nav-tabs" role="group" aria-label="Schedule view mode">
+          <div className="segmented-toggle" role="group" aria-label="Schedule view mode">
             <button
               type="button"
               id="btn-schedule-list"
-              className={`nav-tab ${viewMode === 'list' ? 'active' : ''}`}
+              className={`segmented-btn ${viewMode === 'list' ? 'active' : ''}`}
               onClick={() => setViewMode('list')}
             >
               <List size={14} />
@@ -316,7 +316,7 @@ export function ScheduleView({
             <button
               type="button"
               id="btn-schedule-calendar"
-              className={`nav-tab ${viewMode === 'calendar' ? 'active' : ''}`}
+              className={`segmented-btn ${viewMode === 'calendar' ? 'active' : ''}`}
               onClick={() => setViewMode('calendar')}
             >
               <CalendarDays size={14} />
@@ -522,10 +522,36 @@ export function ScheduleView({
                         })}
 
                         {dayItems.length > 3 && (
-                          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                          <span
+                            className="calendar-more-label"
+                            style={{ fontSize: 11, color: 'var(--text-muted)' }}
+                          >
                             +{dayItems.length - 3} more
                           </span>
                         )}
+
+                        <span className="calendar-dots-mobile" aria-hidden="true">
+                          {dayItems.slice(0, 3).map((item) => {
+                            const cls = item.classId ? classMap.get(item.classId) : null;
+                            const color =
+                              item.category === 'exam'
+                                ? 'var(--exam)'
+                                : cls
+                                  ? cls.color
+                                  : WORK_COLOR;
+                            return (
+                              <span
+                                key={item.id}
+                                className="color-dot"
+                                style={{
+                                  backgroundColor: color,
+                                  width: item.category === 'exam' ? 7 : 5,
+                                  height: item.category === 'exam' ? 7 : 5,
+                                }}
+                              />
+                            );
+                          })}
+                        </span>
                       </button>
                     );
                   })}

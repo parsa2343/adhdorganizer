@@ -697,8 +697,14 @@ export function RightNowView({
         >
           <span>
             Brain Dump{' '}
+            <span
+              className="brain-dump-hint"
+              style={{ color: 'var(--text-muted)', fontWeight: 400 }}
+            >
+              — park distracting thoughts here so you can stay focused
+            </span>{' '}
             <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>
-              — park distracting thoughts here so you can stay focused ({brainDump.length})
+              ({brainDump.length})
             </span>
           </span>
           {dumpOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}

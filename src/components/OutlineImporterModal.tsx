@@ -285,34 +285,34 @@ export function OutlineImporterModal({
 
         {step === 'input' ? (
           <>
-            <div className="filter-row" role="tablist" aria-label="Import method">
+            <div className="import-mode-tabs" role="tablist" aria-label="Import method">
               <button
                 type="button"
                 id="tab-import-direct"
                 role="tab"
                 aria-selected={inputMode === 'direct'}
-                className={`filter-chip ${inputMode === 'direct' ? 'active' : ''}`}
+                className={`import-mode-tab ${inputMode === 'direct' ? 'active' : ''}`}
                 onClick={() => {
                   setError(null);
                   setInputMode('direct');
                 }}
               >
                 <FileText size={13} />
-                Direct Local Import (PDF / Text)
+                Local PDF / Text
               </button>
               <button
                 type="button"
                 id="tab-import-ai-json"
                 role="tab"
                 aria-selected={inputMode === 'ai-json'}
-                className={`filter-chip ${inputMode === 'ai-json' ? 'active' : ''}`}
+                className={`import-mode-tab ${inputMode === 'ai-json' ? 'active' : ''}`}
                 onClick={() => {
                   setError(null);
                   setInputMode('ai-json');
                 }}
               >
                 <FileJson size={13} />
-                Messy Syllabus (AI Prompt → JSON)
+                AI Prompt → JSON
               </button>
             </div>
 
@@ -583,13 +583,7 @@ export function OutlineImporterModal({
                           }
                         />
                       </div>
-                      <div
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: '1fr 1fr 96px',
-                          gap: 8,
-                        }}
-                      >
+                      <div className="import-assess-grid">
                         <select
                           className="select"
                           value={item.category}
