@@ -593,7 +593,7 @@ export function RightNowView({
               <input
                 type="text"
                 className="input"
-                placeholder="Add a tiny 2-minute step (e.g. Open notes and read prompt)..."
+                placeholder="Add a 2-min starter step..."
                 value={stepInput}
                 onChange={(e) => setStepInput(e.target.value)}
               />
@@ -713,7 +713,7 @@ export function RightNowView({
         {dumpOpen && (
           <div className="brain-dump-body">
             <form
-              className="inline-add-form"
+              style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
               onSubmit={(e) => {
                 e.preventDefault();
                 const trimmed = dumpInput.trim();
@@ -722,16 +722,22 @@ export function RightNowView({
                 setDumpInput('');
               }}
             >
-              <input
-                type="text"
-                className="input"
-                placeholder="Write down a thought, reminder, or worry and let it go..."
-                value={dumpInput}
-                onChange={(e) => setDumpInput(e.target.value)}
-              />
-              <button type="submit" className="btn">
-                Park it
-              </button>
+              <label className="field-label" htmlFor="brain-dump-input">
+                Park a distracting thought, reminder, or worry and let it go
+              </label>
+              <div className="inline-add-form">
+                <input
+                  id="brain-dump-input"
+                  type="text"
+                  className="input"
+                  placeholder="Type a quick thought..."
+                  value={dumpInput}
+                  onChange={(e) => setDumpInput(e.target.value)}
+                />
+                <button type="submit" className="btn">
+                  Park it
+                </button>
+              </div>
             </form>
 
             {brainDump.length === 0 ? (

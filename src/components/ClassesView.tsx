@@ -365,51 +365,56 @@ export function ClassesView({
       ) : (
         <div className="classes-layout">
           {/* Class Sidebar */}
-          <aside className="class-sidebar" aria-label="Your classes">
-            {classes.map((cls) => {
-              const openCount = items.filter(
-                (i) => i.classId === cls.id && !i.completed
-              ).length;
-              return (
-                <button
-                  key={cls.id}
-                  type="button"
-                  className={`class-nav-btn ${activeClass?.id === cls.id ? 'active' : ''}`}
-                  onClick={() => setSelectedId(cls.id)}
-                >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                    <span
-                      className="color-dot"
-                      style={{ backgroundColor: cls.color }}
-                      aria-hidden="true"
-                    />
-                    <span
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        minWidth: 0,
-                        overflow: 'hidden',
-                      }}
-                    >
-                      <strong style={{ fontSize: 13.5, fontWeight: 600 }}>{cls.code}</strong>
+          <div className="class-scroll-wrap">
+            {classes.length > 1 && (
+              <div className="class-scroll-hint">
+                <span>Your classes ({classes.length})</span>
+                <span>Swipe for more →</span>
+              </div>
+            )}
+            <aside className="class-sidebar" aria-label="Your classes">
+              {classes.map((cls) => {
+                const openCount = items.filter(
+                  (i) => i.classId === cls.id && !i.completed
+                ).length;
+                return (
+                  <button
+                    key={cls.id}
+                    type="button"
+                    className={`class-nav-btn ${activeClass?.id === cls.id ? 'active' : ''}`}
+                    onClick={() => setSelectedId(cls.id)}
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                      <span
+                        className="color-dot"
+                        style={{ backgroundColor: cls.color }}
+                        aria-hidden="true"
+                      />
                       <span
                         style={{
-                          fontSize: 12.5,
-                          color: 'var(--text-muted)',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          minWidth: 0,
                         }}
                       >
-                        {cls.name}
+                        <strong style={{ fontSize: 13.5, fontWeight: 600 }}>{cls.code}</strong>
+                        <span
+                          style={{
+                            fontSize: 12.5,
+                            color: 'var(--text-muted)',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {cls.name}
+                        </span>
                       </span>
                     </span>
-                  </span>
-                  <span className="pill tabular">{openCount}</span>
-                </button>
-              );
-            })}
-          </aside>
+                    <span className="pill tabular">{openCount}</span>
+                  </button>
+                );
+              })}
+            </aside>
+          </div>
 
           {/* Active Class Workspace */}
           {activeClass && (
@@ -517,29 +522,41 @@ export function ClassesView({
                     }}
                   >
                     <div className="form-grid-2">
-                      <input
-                        className="input"
-                        placeholder="Add assignment, test, quiz, lab, or catchup..."
-                        value={itemTitle}
-                        onChange={(e) => setItemTitle(e.target.value)}
-                        required
-                      />
-                      <select
-                        className="select"
-                        value={itemCategory}
-                        onChange={(e) => {
-                          const cat = e.target.value as TaskCategory;
-                          setItemCategory(cat);
-                          setItemDuration(CATEGORY_META[cat].defaultMinutes);
-                          setItemEnergy(CATEGORY_META[cat].defaultEnergy);
-                        }}
-                      >
-                        {CLASS_CATEGORIES.map((cat) => (
-                          <option key={cat} value={cat}>
-                            {CATEGORY_META[cat].shortLabel}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="field">
+                        <label className="field-label" htmlFor="class-item-title">
+                          Add exam, test, quiz, assignment, lab, or catchup
+                        </label>
+                        <input
+                          id="class-item-title"
+                          className="input"
+                          placeholder="e.g. Lab 3 or Midterm Exam"
+                          value={itemTitle}
+                          onChange={(e) => setItemTitle(e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div className="field">
+                        <label className="field-label" htmlFor="class-item-cat">
+                          Category
+                        </label>
+                        <select
+                          id="class-item-cat"
+                          className="select"
+                          value={itemCategory}
+                          onChange={(e) => {
+                            const cat = e.target.value as TaskCategory;
+                            setItemCategory(cat);
+                            setItemDuration(CATEGORY_META[cat].defaultMinutes);
+                            setItemEnergy(CATEGORY_META[cat].defaultEnergy);
+                          }}
+                        >
+                          {CLASS_CATEGORIES.map((cat) => (
+                            <option key={cat} value={cat}>
+                              {CATEGORY_META[cat].shortLabel}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     </div>
                     <div
                       style={{
@@ -683,38 +700,61 @@ export function ClassesView({
                       border: '1px solid var(--border-subtle)',
                     }}
                   >
-                    <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr', gap: 8 }}>
-                      <input
-                        type="number"
-                        min={1}
-                        max={20}
-                        className="input tabular"
-                        value={topicWeek}
-                        onChange={(e) => setTopicWeek(Number(e.target.value))}
-                        placeholder="Week"
-                        aria-label="Week number"
-                      />
-                      <input
-                        className="input"
-                        placeholder="Outline topic title (e.g. Week 4: Memory Retrieval)"
-                        value={topicTitle}
-                        onChange={(e) => setTopicTitle(e.target.value)}
-                        required
-                      />
+                    <div className="topic-add-row">
+                      <div className="field">
+                        <label className="field-label" htmlFor="topic-week-input">
+                          Week
+                        </label>
+                        <input
+                          id="topic-week-input"
+                          type="number"
+                          min={1}
+                          max={20}
+                          className="input tabular"
+                          value={topicWeek}
+                          onChange={(e) => setTopicWeek(Number(e.target.value))}
+                          placeholder="1"
+                        />
+                      </div>
+                      <div className="field">
+                        <label className="field-label" htmlFor="topic-title-input">
+                          Outline topic title
+                        </label>
+                        <input
+                          id="topic-title-input"
+                          className="input"
+                          placeholder="e.g. Memory Retrieval"
+                          value={topicTitle}
+                          onChange={(e) => setTopicTitle(e.target.value)}
+                          required
+                        />
+                      </div>
                     </div>
                     <div className="form-grid-2">
-                      <input
-                        className="input"
-                        placeholder="Reading from outline (optional)"
-                        value={topicReading}
-                        onChange={(e) => setTopicReading(e.target.value)}
-                      />
-                      <input
-                        className="input"
-                        placeholder="Learning objective from outline (optional)"
-                        value={topicObjective}
-                        onChange={(e) => setTopicObjective(e.target.value)}
-                      />
+                      <div className="field">
+                        <label className="field-label" htmlFor="topic-reading-input">
+                          Reading from outline (optional)
+                        </label>
+                        <input
+                          id="topic-reading-input"
+                          className="input"
+                          placeholder="e.g. Ch. 4, pp. 82–104"
+                          value={topicReading}
+                          onChange={(e) => setTopicReading(e.target.value)}
+                        />
+                      </div>
+                      <div className="field">
+                        <label className="field-label" htmlFor="topic-obj-input">
+                          Learning objective from outline (optional)
+                        </label>
+                        <input
+                          id="topic-obj-input"
+                          className="input"
+                          placeholder="e.g. Compare recall vs. recognition"
+                          value={topicObjective}
+                          onChange={(e) => setTopicObjective(e.target.value)}
+                        />
+                      </div>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                       <button type="submit" className="btn btn-primary btn-sm">
@@ -859,7 +899,7 @@ export function ClassesView({
                           >
                             <input
                               className="input"
-                              placeholder="Add a quick self-quiz question from lecture..."
+                              placeholder="Write a self-quiz question..."
                               value={newQuestionText[topic.id] || ''}
                               onChange={(e) =>
                                 setNewQuestionText((prev) => ({

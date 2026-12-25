@@ -330,7 +330,7 @@ export function App() {
             <span>
               Exploring a <strong>sample semester</strong> so you can see how Anchor works.
             </span>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div className="banner-actions">
               <button
                 type="button"
                 className="btn btn-sm"
@@ -341,7 +341,7 @@ export function App() {
                   }));
                 }}
               >
-                Clear sample & start fresh
+                Clear sample
               </button>
               <button
                 type="button"
@@ -351,7 +351,7 @@ export function App() {
                   setImporterOpen(true);
                 }}
               >
-                Import my course outline
+                Import course outline
               </button>
             </div>
           </div>
