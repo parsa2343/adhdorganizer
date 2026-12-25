@@ -471,10 +471,12 @@ export function App() {
 
       <BackupModal
         open={backupOpen}
+        appState={state}
         persistenceStatus={persistenceStatus}
         lastBackupAt={state.lastBackupAt}
         isSampleData={state.isSampleData}
         onClose={() => setBackupOpen(false)}
+        onApplySyncedState={(merged) => setState(merged)}
         onExportBackup={handleExportBackup}
         onImportBackup={handleImportBackup}
         onStartFreshEmpty={() =>
