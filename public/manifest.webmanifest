@@ -1,0 +1,17 @@
+{
+  "name": "Anchor — Calm Study & Focus Organizer",
+  "short_name": "Anchor",
+  "description": "ADHD- and anxiety-friendly study guide, semester planner, and focus organizer for school and work.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#151716",
+  "theme_color": "#151716",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
