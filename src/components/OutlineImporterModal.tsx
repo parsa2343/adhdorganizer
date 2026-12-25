@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, FileText, ShieldCheck, Upload, X } from 'lucide-react';
+import { Check, Copy, FileJson, FileText, ShieldCheck, Upload, X } from 'lucide-react';
 import {
   CATEGORY_META,
   CLASS_CATEGORIES,
@@ -12,8 +12,10 @@ import {
 import { CALM_CLASS_COLORS, createId } from '../utils/colors';
 import { addDays } from '../utils/dates';
 import {
+  STRICT_OUTLINE_AI_PROMPT,
   extractTextFromOutlineFile,
   parseCourseOutlineText,
+  parseStructuredOutlineJson,
   type ParsedAssessmentDraft,
   type ParsedTopicDraft,
 } from '../utils/syllabusParser';
@@ -34,6 +36,8 @@ interface OutlineImporterModalProps {
   }) => void;
 }
 
+type InputMode = 'direct' | 'ai-json';
+
 export function OutlineImporterModal({
   open,
   semesterStartIso,
@@ -43,7 +47,10 @@ export function OutlineImporterModal({
   onCommitImport,
 }: OutlineImporterModalProps) {
   const [step, setStep] = useState<'input' | 'review'>('input');
+  const [inputMode, setInputMode] = useState<InputMode>('direct');
   const [rawText, setRawText] = useState('');
+  const [jsonInput, setJsonInput] = useState('');
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [loadingFile, setLoadingFile] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -84,19 +91,50 @@ export function OutlineImporterModal({
     }
   };
 
-  const handleParse = () => {
-    setError(null);
-    if (!rawText.trim()) {
-      setError('Paste your course outline text or upload a .pdf, .md, or .txt file first.');
-      return;
+  const handleCopyPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(STRICT_OUTLINE_AI_PROMPT);
+      setCopiedPrompt(true);
+      window.setTimeout(() => setCopiedPrompt(false), 2400);
+    } catch {
+      setError('Could not access clipboard. Select and copy the prompt manually.');
     }
-    const parsed = parseCourseOutlineText(rawText, semesterStartIso);
+  };
+
+  const applyParsedToReview = (parsed: ReturnType<typeof parseCourseOutlineText>) => {
     setCourseCode(parsed.detectedCode || 'COURSE 101');
     setCourseName(parsed.detectedName || 'Untitled Course');
     setMeetingDays(parsed.detectedMeetingDays);
     setTopics(parsed.topics);
     setAssessments(parsed.assessments);
     setStep('review');
+  };
+
+  const handleParseDirect = () => {
+    setError(null);
+    if (!rawText.trim()) {
+      setError('Paste your course outline text or upload a .pdf, .md, or .txt file first.');
+      return;
+    }
+    applyParsedToReview(parseCourseOutlineText(rawText, semesterStartIso));
+  };
+
+  const handleParseJson = () => {
+    setError(null);
+    if (!jsonInput.trim()) {
+      setError('Paste the JSON output from your AI assistant first.');
+      return;
+    }
+    try {
+      const parsed = parseStructuredOutlineJson(jsonInput, semesterStartIso);
+      applyParsedToReview(parsed);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Could not read that JSON. Make sure you copied the full JSON block.'
+      );
+    }
   };
 
   const handleCommit = () => {
@@ -169,6 +207,8 @@ export function OutlineImporterModal({
       }
     }
 
+    const savedOutlineText = inputMode === 'direct' ? rawText : jsonInput;
+
     const newClass: CourseClass | undefined = isCreatingNew
       ? {
           id: classId,
@@ -176,7 +216,7 @@ export function OutlineImporterModal({
           name: courseName.trim() || 'Untitled Course',
           color: courseColor,
           meetingDays,
-          rawOutline: rawText,
+          rawOutline: savedOutlineText,
           studyGuide: committedTopics,
           studyPlan: planSessions,
         }
@@ -188,7 +228,7 @@ export function OutlineImporterModal({
       topics: committedTopics,
       items: committedItems,
       planSessions,
-      rawOutline: rawText,
+      rawOutline: savedOutlineText,
     });
     onClose();
   };
@@ -223,8 +263,8 @@ export function OutlineImporterModal({
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             <ShieldCheck size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />
             <span>
-              <strong>Course outline only · No external information.</strong> Everything extracted
-              runs locally in your browser directly from your syllabus text.
+              <strong>Course outline only · No external information.</strong> Review and edit every
+              item before saving to your class and calendar.
             </span>
           </span>
         </div>
@@ -245,50 +285,156 @@ export function OutlineImporterModal({
 
         {step === 'input' ? (
           <>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-              <label className="btn" style={{ cursor: 'pointer' }}>
-                <Upload size={15} />
-                {loadingFile ? 'Reading file...' : 'Upload .pdf, .md, or .txt'}
-                <input
-                  type="file"
-                  accept=".pdf,.md,.txt,text/plain,text/markdown,application/pdf"
-                  style={{ display: 'none' }}
-                  onChange={(e) => void handleFileChange(e.target.files?.[0])}
-                />
-              </label>
-              <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                or paste your syllabus below
-              </span>
-            </div>
-
-            <div className="field">
-              <label className="field-label" htmlFor="outline-textarea">
-                Course outline text
-              </label>
-              <textarea
-                id="outline-textarea"
-                className="textarea"
-                style={{ minHeight: 200 }}
-                placeholder={`Example:\nBIO 102: Cell Biology (Mon/Wed)\nWeek 1: Cell Membranes (Ch. 1)\nWeek 2: Cellular Respiration (Ch. 2)\nLab 1 - Microscopy - Sep 18 (5%)\nQuiz 1 - Ch. 1-2 - Sep 25 (10%)\nMidterm Test - Oct 16 (25%)`}
-                value={rawText}
-                onChange={(e) => setRawText(e.target.value)}
-              />
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button type="button" className="btn btn-ghost" onClick={onClose}>
-                Cancel
+            <div className="filter-row" role="tablist" aria-label="Import method">
+              <button
+                type="button"
+                id="tab-import-direct"
+                role="tab"
+                aria-selected={inputMode === 'direct'}
+                className={`filter-chip ${inputMode === 'direct' ? 'active' : ''}`}
+                onClick={() => {
+                  setError(null);
+                  setInputMode('direct');
+                }}
+              >
+                <FileText size={13} />
+                Direct Local Import (PDF / Text)
               </button>
               <button
                 type="button"
-                id="btn-parse-outline"
-                className="btn btn-primary"
-                onClick={handleParse}
-                disabled={loadingFile}
+                id="tab-import-ai-json"
+                role="tab"
+                aria-selected={inputMode === 'ai-json'}
+                className={`filter-chip ${inputMode === 'ai-json' ? 'active' : ''}`}
+                onClick={() => {
+                  setError(null);
+                  setInputMode('ai-json');
+                }}
               >
-                Extract from Outline
+                <FileJson size={13} />
+                Messy Syllabus (AI Prompt → JSON)
               </button>
             </div>
+
+            {inputMode === 'direct' ? (
+              <>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+                  <label className="btn" style={{ cursor: 'pointer' }}>
+                    <Upload size={15} />
+                    {loadingFile ? 'Reading file...' : 'Upload .pdf, .md, or .txt'}
+                    <input
+                      type="file"
+                      accept=".pdf,.md,.txt,text/plain,text/markdown,application/pdf"
+                      style={{ display: 'none' }}
+                      onChange={(e) => void handleFileChange(e.target.files?.[0])}
+                    />
+                  </label>
+                  <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                    Handles multi-line PDF tables & merges duplicate grading/schedule mentions
+                  </span>
+                </div>
+
+                <div className="field">
+                  <label className="field-label" htmlFor="outline-textarea">
+                    Course outline text
+                  </label>
+                  <textarea
+                    id="outline-textarea"
+                    className="textarea"
+                    style={{ minHeight: 200 }}
+                    placeholder={`Example:\nBIO 102: Cell Biology (Mon/Wed)\nWeek 1: Cell Membranes (Ch. 1)\nWeek 2: Cellular Respiration (Ch. 2)\nLab 1 - Microscopy - Sep 18 (5%)\nQuiz 1 - Ch. 1-2 - Sep 25 (10%)\nMidterm Exam - Oct 16 (25%)`}
+                    value={rawText}
+                    onChange={(e) => setRawText(e.target.value)}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  <button type="button" className="btn btn-ghost" onClick={onClose}>
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    id="btn-parse-outline"
+                    className="btn btn-primary"
+                    onClick={handleParseDirect}
+                    disabled={loadingFile}
+                  >
+                    Extract from Outline
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div
+                  className="surface surface-compact"
+                  style={{
+                    background: 'var(--bg-canvas)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
+                  }}
+                >
+                  <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
+                    Best when a professor uses complex tables or unusual layouts. Zero API keys
+                    needed—just use any AI assistant you already have:
+                  </p>
+                  <ol
+                    style={{
+                      margin: 0,
+                      paddingLeft: 18,
+                      fontSize: 13.5,
+                      color: 'var(--text-secondary)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                    }}
+                  >
+                    <li>Click <strong>Copy Strict Prompt</strong> below.</li>
+                    <li>Paste it + your course outline (or attach the PDF) in Gemini, ChatGPT, or Claude.</li>
+                    <li>Paste the JSON reply below to load it into the Review screen.</li>
+                  </ol>
+                  <div>
+                    <button
+                      type="button"
+                      id="btn-copy-ai-prompt"
+                      className="btn btn-soft btn-sm"
+                      onClick={() => void handleCopyPrompt()}
+                    >
+                      {copiedPrompt ? <Check size={14} /> : <Copy size={14} />}
+                      {copiedPrompt ? 'Copied strict syllabus-only prompt!' : 'Copy Strict Prompt'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="field">
+                  <label className="field-label" htmlFor="outline-json-textarea">
+                    Paste structured JSON reply
+                  </label>
+                  <textarea
+                    id="outline-json-textarea"
+                    className="textarea mono"
+                    style={{ minHeight: 180, fontSize: 12.5 }}
+                    placeholder={'{\n  "code": "BIO 102",\n  "name": "Cell Biology",\n  "topics": [...],\n  "assessments": [...]\n}'}
+                    value={jsonInput}
+                    onChange={(e) => setJsonInput(e.target.value)}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  <button type="button" className="btn btn-ghost" onClick={onClose}>
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    id="btn-parse-json"
+                    className="btn btn-primary"
+                    onClick={handleParseJson}
+                  >
+                    Load JSON into Review
+                  </button>
+                </div>
+              </>
+            )}
           </>
         ) : (
           <>
@@ -393,8 +539,8 @@ export function OutlineImporterModal({
               </h3>
               {assessments.length === 0 ? (
                 <p style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>
-                  No dated or weighted assessments matched automatically. You can still import the
-                  outline and add items manually inside the class.
+                  No dated or weighted assessments matched automatically. You can try the "Messy
+                  Syllabus (AI Prompt → JSON)" tab or add items inside the class.
                 </p>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

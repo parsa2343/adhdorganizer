@@ -6,6 +6,7 @@ export interface ParsedAssessmentDraft {
   title: string;
   category: TaskCategory;
   dueDate: string;
+  hasExplicitDate?: boolean;
   weightPercent?: number;
   durationMinutes: number;
   energy: EnergyLevel;
@@ -30,6 +31,41 @@ export interface ParsedOutlineResult {
   assessments: ParsedAssessmentDraft[];
   rawText: string;
 }
+
+export const STRICT_OUTLINE_AI_PROMPT = `Extract the course structure strictly from the course outline / syllabus I provide below.
+
+STRICT RULES:
+- Use ONLY information explicitly written in the course outline.
+- Do NOT invent topics, readings, learning objectives, dates, or external study material.
+- If a date is not stated, omit "dueDate" or leave it as "".
+- Classify each graded item into one of: "exam", "test", "quiz", "assignment", "lab".
+  (Use "exam" for midterms and final exams; "test" for unit/term tests.)
+- Return ONLY valid JSON matching this exact structure (no extra commentary):
+
+{
+  "code": "PSYC 201",
+  "name": "Cognitive Psychology",
+  "meetingDays": ["Mon", "Wed"],
+  "topics": [
+    {
+      "week": 1,
+      "title": "Topic title strictly from outline",
+      "readings": ["Ch. 1"],
+      "outlineObjectives": ["Objective strictly from outline"]
+    }
+  ],
+  "assessments": [
+    {
+      "title": "Midterm Exam",
+      "category": "exam",
+      "dueDate": "2026-10-16",
+      "weightPercent": 25
+    }
+  ]
+}
+
+Here is my course outline:
+`;
 
 const MONTH_MAP: Record<string, number> = {
   jan: 0,
@@ -58,20 +94,24 @@ const MONTH_MAP: Record<string, number> = {
   december: 11,
 };
 
-function parseDateFromLine(line: string, semesterStartIso: string, weekHint?: number): string {
+function parseDateFromLine(
+  line: string,
+  semesterStartIso: string,
+  weekHint?: number
+): { date: string; explicit: boolean } {
   const baseYear = Number(semesterStartIso.slice(0, 4)) || new Date().getFullYear();
 
   // ISO date: 2026-02-14
   const isoMatch = line.match(/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/);
   if (isoMatch) {
     const [, y, m, d] = isoMatch;
-    return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+    return { date: `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`, explicit: true };
   }
 
   // Month name + day: "Feb 14", "October 3, 2026", "Sep. 18"
-  const monthRegex =
+  const monthFirstRegex =
     /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(20\d{2}))?\b/i;
-  const monthMatch = line.match(monthRegex);
+  const monthMatch = line.match(monthFirstRegex);
   if (monthMatch) {
     const monthIndex = MONTH_MAP[monthMatch[1].toLowerCase()];
     const day = Number(monthMatch[2]);
@@ -81,7 +121,24 @@ function parseDateFromLine(line: string, semesterStartIso: string, weekHint?: nu
       if (!monthMatch[3] && candidate < addDays(semesterStartIso, -30)) {
         candidate = toIsoDate(new Date(year + 1, monthIndex, day, 12, 0, 0));
       }
-      return candidate;
+      return { date: candidate, explicit: true };
+    }
+  }
+
+  // Day + month name: "14 Feb", "16 October 2026"
+  const dayFirstRegex =
+    /\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?(?:,?\s*(20\d{2}))?\b/i;
+  const dayFirstMatch = line.match(dayFirstRegex);
+  if (dayFirstMatch) {
+    const day = Number(dayFirstMatch[1]);
+    const monthIndex = MONTH_MAP[dayFirstMatch[2].toLowerCase()];
+    const year = dayFirstMatch[3] ? Number(dayFirstMatch[3]) : baseYear;
+    if (monthIndex !== undefined && day >= 1 && day <= 31) {
+      let candidate = toIsoDate(new Date(year, monthIndex, day, 12, 0, 0));
+      if (!dayFirstMatch[3] && candidate < addDays(semesterStartIso, -30)) {
+        candidate = toIsoDate(new Date(year + 1, monthIndex, day, 12, 0, 0));
+      }
+      return { date: candidate, explicit: true };
     }
   }
 
@@ -96,16 +153,21 @@ function parseDateFromLine(line: string, semesterStartIso: string, weekHint?: nu
       if (!slashMatch[3] && candidate < addDays(semesterStartIso, -30)) {
         candidate = toIsoDate(new Date(y + 1, m - 1, d, 12, 0, 0));
       }
-      return candidate;
+      return { date: candidate, explicit: true };
     }
   }
 
-  // Fallback strictly to week offset from semester start if a week number was in the outline
   if (weekHint && weekHint >= 1) {
-    return addDays(semesterStartIso, (weekHint - 1) * 7 + 4); // Friday of that week
+    return { date: addDays(semesterStartIso, (weekHint - 1) * 7 + 4), explicit: false };
   }
 
-  return addDays(semesterStartIso, 11);
+  return { date: addDays(semesterStartIso, 11), explicit: false };
+}
+
+function hasDateToken(line: string): boolean {
+  return /\b(20\d{2}-\d{1,2}-\d{1,2}|\d{1,2}\/\d{1,2}|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/i.test(
+    line
+  );
 }
 
 function detectCategory(line: string): TaskCategory | null {
@@ -129,13 +191,81 @@ function detectWeight(line: string): number | undefined {
 
 function detectMeetingDays(text: string): string[] {
   const found = new Set<string>();
-  const sample = text.slice(0, 1200);
+  const sample = text.slice(0, 1400);
   if (/\b(mon(?:day)?|m\/w|mwf|m-w)\b/i.test(sample)) found.add('Mon');
   if (/\b(tue(?:s|sday)?|t\/th|tth|tu\/th)\b/i.test(sample)) found.add('Tue');
   if (/\b(wed(?:nesday)?|m\/w|mwf|m-w)\b/i.test(sample)) found.add('Wed');
   if (/\b(thu(?:r|rs|rsday)?|t\/th|tth|tu\/th)\b/i.test(sample)) found.add('Thu');
   if (/\b(fri(?:day)?|mwf)\b/i.test(sample)) found.add('Fri');
   return Array.from(found);
+}
+
+/**
+ * Stitches multi-line PDF table rows where an assessment title is on one line
+ * and its weight (%) or due date landed on the immediately following short line(s).
+ */
+function stitchMultiLineRows(rawLines: string[]): string[] {
+  const stitched: string[] = [];
+  let i = 0;
+
+  while (i < rawLines.length) {
+    let current = rawLines[i];
+    const isAssessmentHeader =
+      detectCategory(current) !== null &&
+      !/^(?:week|wk|module|unit)\s*\d{1,2}\b/i.test(current) &&
+      current.length <= 95;
+
+    if (isAssessmentHeader) {
+      let absorbed = 0;
+      while (absorbed < 2 && i + 1 < rawLines.length) {
+        const next = rawLines[i + 1];
+        const nextIsShort = next.length <= 42;
+        const nextIsNewItem =
+          detectCategory(next) !== null || /^(?:week|wk|module|unit)\s*\d{1,2}\b/i.test(next);
+        const nextIsMetaOnly =
+          nextIsShort &&
+          !nextIsNewItem &&
+          (detectWeight(next) !== undefined || hasDateToken(next));
+
+        if (!nextIsMetaOnly) break;
+        current = `${current} — ${next}`;
+        i += 1;
+        absorbed += 1;
+      }
+    }
+
+    stitched.push(current);
+    i += 1;
+  }
+
+  return stitched;
+}
+
+/**
+ * Builds a normalized key to merge duplicate mentions of the same assessment
+ * across a syllabus (e.g. "Midterm Exam 25%" in grading table + "Oct 16: Midterm Exam" in schedule).
+ */
+function assessmentMergeKey(category: TaskCategory, title: string): string {
+  const lower = title.toLowerCase();
+  const numbered = lower.match(
+    /\b(assignment|homework|hw|lab|quiz|test|midterm|final|exam|project|essay|paper)\s*#?\s*(\d+)\b/
+  );
+  if (numbered) {
+    return `${category}:${numbered[1]}_${numbered[2]}`;
+  }
+  if (/\bfinal\b/.test(lower)) return `${category}:final`;
+  if (/\bmidterm\b/.test(lower)) return `${category}:midterm`;
+
+  // Strip dates and punctuation to compare core title words
+  const core = lower
+    .replace(/\b(20\d{2}-\d{1,2}-\d{1,2}|\d{1,2}\/\d{1,2})\b/g, '')
+    .replace(
+      /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s*\d{1,2}(?:st|nd|rd|th)?\b/g,
+      ''
+    )
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  return `${category}:${core}`;
 }
 
 /**
@@ -147,15 +277,16 @@ export function parseCourseOutlineText(
   rawText: string,
   semesterStartIso: string
 ): ParsedOutlineResult {
-  const lines = rawText
+  const rawLines = rawText
     .split(/\r?\n/)
     .map((l) => l.replace(/\s+/g, ' ').trim())
     .filter((l) => l.length > 0);
 
+  const lines = stitchMultiLineRows(rawLines);
+
   let detectedCode = '';
   let detectedName = '';
 
-  // Look in first 8 lines for a course code like "PSYC 201: Cognitive Psychology"
   for (const line of lines.slice(0, 8)) {
     const codeMatch = line.match(/\b([A-Z]{2,5}[\s-]?\d{3,4}[A-Z]?)\b/);
     if (codeMatch) {
@@ -173,14 +304,13 @@ export function parseCourseOutlineText(
 
   const detectedMeetingDays = detectMeetingDays(rawText);
   const topics: ParsedTopicDraft[] = [];
-  const assessments: ParsedAssessmentDraft[] = [];
+  const assessmentByKey = new Map<string, ParsedAssessmentDraft>();
 
   let currentWeek = 1;
   let topicCounter = 0;
   let assessCounter = 0;
 
   for (const line of lines) {
-    // Check for Week / Module / Unit headings
     const weekMatch = line.match(
       /^(?:week|wk|module|unit)\s*(\d{1,2})\b[\s:–—-]*(.*)$/i
     );
@@ -188,7 +318,6 @@ export function parseCourseOutlineText(
       currentWeek = Math.max(1, Math.min(20, Number(weekMatch[1])));
       const remainder = weekMatch[2].trim();
 
-      // Extract explicit reading mentions (e.g., "Ch. 3", "Chapter 4", "pp. 12-30", "Readings: ...")
       const readings: string[] = [];
       const readingMatches = remainder.match(
         /(?:ch(?:apter)?\.?\s*\d+(?:\s*[-–]\s*\d+)?|pp?\.?\s*\d+\s*[-–]\s*\d+|reading[s]?:\s*[^|;]+)/gi
@@ -216,28 +345,21 @@ export function parseCourseOutlineText(
       }
     }
 
-    // Check for graded assessments (Assignment, Test, Quiz, Lab)
     const category = detectCategory(line);
     const weightPercent = detectWeight(line);
-    const hasDate =
-      /\b(20\d{2}-\d{1,2}-\d{1,2}|\d{1,2}\/\d{1,2}|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/i.test(
-        line
-      );
-    const hasItemNumber = /\b(assignment|lab|quiz|test|exam|midterm|paper|project|hw)\s*#?\d+\b/i.test(
-      line
-    );
+    const hasDate = hasDateToken(line);
+    const hasItemNumber =
+      /\b(assignment|lab|quiz|test|exam|midterm|final|paper|project|hw)\s*#?\d+\b/i.test(line);
 
     if (category && (weightPercent !== undefined || hasDate || hasItemNumber)) {
-      // Avoid grabbing long policy sentences (e.g., "Late assignments will lose 10% per day")
       const isPolicySentence =
-        line.length > 130 ||
+        line.length > 140 ||
         /\b(late|penalty|policy|academic\s+integrity|plagiarism|missed|accommodations?|excused)\b/i.test(
           line
         );
 
       if (!isPolicySentence) {
-        assessCounter += 1;
-        const dueDate = parseDateFromLine(line, semesterStartIso, currentWeek);
+        const parsedDate = parseDateFromLine(line, semesterStartIso, currentWeek);
         const cleanTitle = line
           .replace(/\(?\d{1,2}(?:\.\d+)?\s*%\)?/g, '')
           .replace(/^(?:week|wk)\s*\d{1,2}[\s:–—-]*/i, '')
@@ -246,18 +368,38 @@ export function parseCourseOutlineText(
           .trim()
           .slice(0, 90);
 
-        assessments.push({
-          id: `draft_item_${assessCounter}`,
-          title: cleanTitle || `${category.toUpperCase()} ${assessCounter}`,
-          category,
-          dueDate,
-          weightPercent,
-          durationMinutes:
-            category === 'exam' ? 90 : category === 'test' ? 60 : category === 'quiz' ? 30 : 45,
-          energy: category === 'exam' || category === 'test' ? 'high' : 'medium',
-          outlineSource: line,
-          include: true,
-        });
+        const title = cleanTitle || `${category.toUpperCase()} ${assessCounter + 1}`;
+        const mergeKey = assessmentMergeKey(category, title);
+        const existing = assessmentByKey.get(mergeKey);
+
+        if (existing) {
+          // Merge weight + explicit date from separate grading & schedule sections
+          if (existing.weightPercent === undefined && weightPercent !== undefined) {
+            existing.weightPercent = weightPercent;
+          }
+          if (!existing.hasExplicitDate && parsedDate.explicit) {
+            existing.dueDate = parsedDate.date;
+            existing.hasExplicitDate = true;
+          }
+          if (title.length > existing.title.length && title.length <= 75) {
+            existing.title = title;
+          }
+        } else {
+          assessCounter += 1;
+          assessmentByKey.set(mergeKey, {
+            id: `draft_item_${assessCounter}`,
+            title,
+            category,
+            dueDate: parsedDate.date,
+            hasExplicitDate: parsedDate.explicit,
+            weightPercent,
+            durationMinutes:
+              category === 'exam' ? 90 : category === 'test' ? 60 : category === 'quiz' ? 30 : 45,
+            energy: category === 'exam' || category === 'test' ? 'high' : 'medium',
+            outlineSource: line,
+            include: true,
+          });
+        }
       }
     }
   }
@@ -267,8 +409,119 @@ export function parseCourseOutlineText(
     detectedName,
     detectedMeetingDays,
     topics,
-    assessments,
+    assessments: Array.from(assessmentByKey.values()),
     rawText,
+  };
+}
+
+const VALID_AI_CATEGORIES = new Set<TaskCategory>([
+  'exam',
+  'test',
+  'quiz',
+  'assignment',
+  'lab',
+  'catchup',
+]);
+
+/**
+ * Parses structured JSON produced by the user's preferred AI assistant using STRICT_OUTLINE_AI_PROMPT.
+ * Safely strips markdown code fences and validates every field before loading into the Review screen.
+ */
+export function parseStructuredOutlineJson(
+  rawInput: string,
+  semesterStartIso: string
+): ParsedOutlineResult {
+  const cleaned = rawInput
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  const startIdx = cleaned.indexOf('{');
+  const endIdx = cleaned.lastIndexOf('}');
+  if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) {
+    throw new Error('Could not find a JSON object. Paste the full JSON block starting with { and ending with }.');
+  }
+
+  const parsed = JSON.parse(cleaned.slice(startIdx, endIdx + 1)) as {
+    code?: unknown;
+    name?: unknown;
+    meetingDays?: unknown;
+    topics?: unknown;
+    assessments?: unknown;
+  };
+
+  const detectedCode = typeof parsed.code === 'string' ? parsed.code.trim() : '';
+  const detectedName = typeof parsed.name === 'string' ? parsed.name.trim() : '';
+  const detectedMeetingDays = Array.isArray(parsed.meetingDays)
+    ? parsed.meetingDays.filter((d): d is string => typeof d === 'string').slice(0, 7)
+    : [];
+
+  const rawTopics = Array.isArray(parsed.topics) ? parsed.topics : [];
+  const topics: ParsedTopicDraft[] = rawTopics
+    .filter((t): t is Record<string, unknown> => Boolean(t && typeof t === 'object'))
+    .map((t, idx) => ({
+      id: `json_topic_${idx + 1}`,
+      week:
+        typeof t.week === 'number' && t.week >= 1 && t.week <= 20
+          ? Math.round(t.week)
+          : idx + 1,
+      title: typeof t.title === 'string' ? t.title.trim() : `Topic ${idx + 1}`,
+      readings: Array.isArray(t.readings)
+        ? t.readings.filter((r): r is string => typeof r === 'string' && r.trim().length > 0)
+        : [],
+      outlineObjectives: Array.isArray(t.outlineObjectives)
+        ? t.outlineObjectives.filter(
+            (o): o is string => typeof o === 'string' && o.trim().length > 0
+          )
+        : [],
+      include: true,
+    }))
+    .filter((t) => t.title.length > 0);
+
+  const rawAssessments = Array.isArray(parsed.assessments) ? parsed.assessments : [];
+  const assessments: ParsedAssessmentDraft[] = rawAssessments
+    .filter((a): a is Record<string, unknown> => Boolean(a && typeof a === 'object'))
+    .map((a, idx) => {
+      const catRaw = typeof a.category === 'string' ? a.category.toLowerCase().trim() : 'assignment';
+      const category: TaskCategory = VALID_AI_CATEGORIES.has(catRaw as TaskCategory)
+        ? (catRaw as TaskCategory)
+        : 'assignment';
+      const title =
+        typeof a.title === 'string' && a.title.trim()
+          ? a.title.trim()
+          : `${category.toUpperCase()} ${idx + 1}`;
+      const rawDate = typeof a.dueDate === 'string' ? a.dueDate.trim() : '';
+      const dateInfo = rawDate
+        ? parseDateFromLine(rawDate, semesterStartIso)
+        : { date: addDays(semesterStartIso, 14), explicit: false };
+      const weightPercent =
+        typeof a.weightPercent === 'number' && a.weightPercent > 0 && a.weightPercent <= 100
+          ? a.weightPercent
+          : undefined;
+
+      return {
+        id: `json_item_${idx + 1}`,
+        title,
+        category,
+        dueDate: dateInfo.date,
+        hasExplicitDate: dateInfo.explicit,
+        weightPercent,
+        durationMinutes:
+          category === 'exam' ? 90 : category === 'test' ? 60 : category === 'quiz' ? 30 : 45,
+        energy: category === 'exam' || category === 'test' ? 'high' : 'medium',
+        outlineSource: `${title}${weightPercent ? ` (${weightPercent}%)` : ''}`,
+        include: true,
+      };
+    });
+
+  return {
+    detectedCode,
+    detectedName,
+    detectedMeetingDays,
+    topics,
+    assessments,
+    rawText: cleaned,
   };
 }
 
@@ -283,7 +536,6 @@ export async function extractTextFromOutlineFile(file: File): Promise<string> {
 
   if (lowerName.endsWith('.pdf') || file.type === 'application/pdf') {
     const pdfjs = await import('pdfjs-dist');
-    // Configure local bundled worker via Vite URL import
     const workerUrl = new URL(
       'pdfjs-dist/build/pdf.worker.min.mjs',
       import.meta.url
